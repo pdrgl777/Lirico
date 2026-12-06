@@ -1,0 +1,33 @@
+name: Compilar app
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Descompactar e compilar
+        run: |
+          set -eo pipefail
+          ZIP=$(ls *.zip | head -1)
+          unzip -q -o "$ZIP" -d fonte
+          cd "$(dirname "$(find fonte -name project.yml | head -1)")"
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project LetraNoCarro.xcodeproj -scheme LetraNoCarro \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" -quiet build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/LetraNoCarro.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/LetraNoCarro.ipa" Payload
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: LetraNoCarro.ipa
+          make_latest: true
